@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Maia-3 Board</title>
+<style>
+:root{--sq:clamp(24px,min(calc((100vw - 28px)/8),calc((100vh - 60px)/10)),80px)}
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:#262421;color:#ddd;margin:0;padding:10px;display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+#boardwrap{position:relative;width:calc(var(--sq)*8 + 6px)}
+#board{display:grid;grid-template-columns:repeat(8,var(--sq));grid-template-rows:repeat(8,var(--sq));border:3px solid #444;user-select:none}
+.sq{width:var(--sq);height:var(--sq);position:relative;display:flex;align-items:center;justify-content:center;font-size:calc(var(--sq)*.75);line-height:1}
+.l{background:#f0d9b5}.d{background:#b58863}
+.sq.lmf::before{content:"";position:absolute;inset:0;background:rgba(255,214,0,.35)}
+.sq.lmt::before{content:"";position:absolute;inset:0;background:rgba(255,214,0,.65);box-shadow:inset 0 0 0 3px #e0b000}
+#last{background:#4a3d0a;border:1px solid #e0b000;color:#ffeaa0;padding:6px 8px;border-radius:4px;font-size:14px;display:none}
+.sq.cst::before{content:"";position:absolute;inset:0;background:rgba(74,158,255,.45);box-shadow:inset 0 0 0 4px #2a7fff}
+#castle{background:#1d3b66;border:1px solid #4a9eff;color:#cfe3ff;padding:6px 8px;border-radius:4px;font-size:14px;display:none}
+.sq.sel{outline:4px solid #4a9eff;outline-offset:-4px}
+.sq.hl::after{content:"";position:absolute;inset:0;background:rgba(80,200,80,.5)}
+.sq.hl2::after{content:"";position:absolute;inset:0;background:rgba(80,200,80,.5);box-shadow:inset 0 0 0 4px #1b8a1b}
+.pc{cursor:grab;z-index:1;color:#000}.pc.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000}
+.coord{position:absolute;font-size:10px;color:#555;pointer-events:none}
+#palette{display:flex;margin-top:6px;gap:2px;flex-wrap:wrap;width:calc(var(--sq)*8 + 6px)}
+#palette .sq{width:calc(var(--sq)*.75);height:calc(var(--sq)*.75);font-size:calc(var(--sq)*.55);background:#3a3733;cursor:grab;border:1px solid #555}
+#palette .sq.act{outline:3px solid #4a9eff;outline-offset:-3px}
+#panel{width:min(340px,100%);flex:1 1 260px;max-width:340px;display:flex;flex-direction:column;gap:10px}
+fieldset{border:1px solid #555;margin:0;padding:8px}
+label{margin-right:10px;font-size:14px}
+input[type=text],input[type=number],select{background:#1e1c1a;color:#ddd;border:1px solid #555;padding:4px;border-radius:3px}
+#fen{width:100%;box-sizing:border-box;font-family:monospace;font-size:12px}
+button{background:#4a7;color:#fff;border:0;padding:7px 12px;border-radius:4px;cursor:pointer;font-size:14px}
+button.s{background:#555}button:disabled{opacity:.5}
+#next{font-size:16px;padding:10px;background:#3a7bd5}
+.mv{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:3px;cursor:pointer}
+.mv:hover{background:#3a3733}.mv.top{background:#2d4a2d}
+.mv b{width:60px}.bar{flex:1;height:10px;display:flex;background:#444;border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%}.hint{font-size:12px;color:#999}
+@media (max-height:500px){#boardwrap>.hint{display:none}}
+#msg{color:#e88;font-size:13px;min-height:16px}
+</style></head><body>
+<div id="boardwrap">
+  <div id="board"></div>
+  <div id="palette"></div>
+  <div class="hint">Drag pieces on the board; drag a piece off the board (or right-click it) to remove. Drag from the palette to add. Click a palette piece then a square also works.</div>
+</div>
+<div id="panel">
+  <fieldset><legend>Position</legend>
+    <label>Side to move <select id="turn"><option value="w">White</option><option value="b">Black</option></select></label>
+    <div style="margin-top:6px">Castling:
+      <label><input type="checkbox" class="cr" value="K" checked>K</label>
+      <label><input type="checkbox" class="cr" value="Q" checked>Q</label>
+      <label><input type="checkbox" class="cr" value="k" checked>k</label>
+      <label><input type="checkbox" class="cr" value="q" checked>q</label></div>
+    <div style="margin-top:8px;display:flex;gap:6px">
+      <button class="s" id="start">Start</button><button class="s" id="clear">Clear</button><button class="s" id="flip">Flip</button><button class="s" id="undo">Undo</button></div>
+  </fieldset>
+  <fieldset><legend>FEN</legend>
+    <input type="text" id="fen"><div style="margin-top:6px"><button class="s" id="setfen">Load FEN</button></div>
+  </fieldset>
+  <fieldset><legend>Maia-3</legend>
+    <label>Rating <input type="number" id="elo" value="2250" min="600" max="2800" step="50" style="width:70px"></label>
+    <label>Model <select id="model"><option value="maia3-5m">5m</option><option value="maia3-23m" selected>23m</option><option value="maia3-79m">79m</option></select></label>
+  </fieldset>
+  <button id="next">Next move</button>
+  <div id="last"></div>
+  <div id="castle"></div>
+  <div id="msg"></div>
+  <div id="moves"></div>
+  <div id="sfwrap" style="display:none"><div class="hint" style="margin:8px 0 2px"><b>Stockfish</b> (for comparison, ~1s search)</div><div id="sf"></div></div>
+</div>
+<script>
+const G={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+let castleMark=null,lastMove=null;
+let pos={}; // sq -> piece letter ("P" white, "p" black)
+let flipped=false, hist=[], suggestions=[], sel=null, palSel=null, drag=null;
+const $=id=>document.getElementById(id);
+const files='abcdefgh';
+const sqName=(f,r)=>files[f]+(r+1);
+
+function fenFromState(){
+  let rows=[];
+  for(let r=7;r>=0;r--){let s='',e=0;
+    for(let f=0;f<8;f++){const p=pos[sqName(f,r)];
+      if(p){if(e){s+=e;e=0}s+=p}else e++}
+    if(e)s+=e;rows.push(s)}
+  let c=[...document.querySelectorAll('.cr')].filter(x=>x.checked).map(x=>x.value).join('')||'-';
+  return rows.join('/')+' '+$('turn').value+' '+c+' - 0 1';
+}
+function loadFen(fen){
+  const parts=fen.trim().split(/\s+/); const np={};
+  const rows=parts[0].split('/'); if(rows.length!==8) throw Error('FEN needs 8 ranks');
+  rows.forEach((row,i)=>{let f=0;for(const ch of row){if(/\d/.test(ch))f+=+ch;else{np[sqName(f,7-i)]=ch;f++}}
+    if(f!==8)throw Error('bad rank '+row)});
+  pos=np;
+  $('turn').value=(parts[1]||'w')==='b'?'b':'w';
+  const c=parts[2]||'-';document.querySelectorAll('.cr').forEach(x=>x.checked=c.includes(x.value));
+}
+function syncFen(){$('fen').value=fenFromState()}
+function pieceEl(p){const e=document.createElement('span');e.className='pc '+(p===p.toUpperCase()?'w':'b');e.textContent=G[p.toUpperCase()];return e}
+
+function render(){
+  const b=$('board');b.innerHTML='';
+  const hl=suggestions.length?suggestions[0].uci:null;
+  for(let i=0;i<64;i++){
+    const rr=Math.floor(i/8),cc=i%8;
+    const f=flipped?7-cc:cc, r=flipped?rr:7-rr, n=sqName(f,r);
+    const d=document.createElement('div');d.className='sq '+((f+r)%2?'l':'d');d.dataset.sq=n;
+    if(hl&&n===hl.slice(0,2))d.classList.add('hl');
+    if(hl&&n===hl.slice(2,4))d.classList.add('hl2');
+    if(sel===n)d.classList.add('sel');
+    if(lastMove&&n===lastMove.from)d.classList.add('lmf');
+    if(lastMove&&n===lastMove.to)d.classList.add('lmt');
+    if(castleMark&&castleMark.sqs.includes(n))d.classList.add('cst');
+    if(pos[n]){const p=pieceEl(pos[n]);p.dataset.sq=n;p.onmousedown=e=>startDrag(e,n,pos[n]);d.appendChild(p)}
+    d.oncontextmenu=e=>{e.preventDefault();if(pos[n]){delete pos[n];changed()}};
+    d.onclick=()=>{if(palSel!==null){if(palSel==='x')delete pos[n];else pos[n]=palSel;changed()}};
+    b.appendChild(d);
+  }
+  syncFen();
+}
+function changed(clear=true,keepMark=false){if(clear){suggestions=[];sfMoves=[];renderSF()}if(!keepMark){castleMark=null;lastMove=null}showCastle();$('msg').textContent='';renderMoves();render()}
+
+function showCastle(){const l=$('last');
+  if(lastMove){l.style.display='block';l.textContent='Last move: '+lastMove.from+' → '+lastMove.to+' (yellow: from = light, to = strong)'}else l.style.display='none';
+  const c=$('castle');
+  if(castleMark){c.style.display='block';c.textContent='♔ Castling detected: '+castleMark.text}else c.style.display='none'}
+function detectCastle(piece,from,to){
+  // king dragged two files from its home square with the rook still in the corner
+  if(piece.toUpperCase()!=='K')return null;
+  const white=piece==='K',rank=white?'1':'8';
+  if(from!=='e'+rank||(to!=='g'+rank&&to!=='c'+rank))return null;
+  const short=to[0]==='g',rook=white?'R':'r';
+  const rf=(short?'h':'a')+rank,rt=(short?'f':'d')+rank;
+  if(pos[rf]!==rook)return null;
+  for(const f of(short?['f','g']:['b','c','d']))if(pos[f+rank]&&f+rank!==to)return null;
+  return {rf,rt,short,white};
+}
+function startDrag(e,from,piece){
+  if(e.button!==0)return;e.preventDefault();
+  startDragGeneric(e,piece,from);
+}
+function startDragGeneric(e,piece,from){
+  const ghost=pieceEl(piece);ghost.style.cssText='position:fixed;pointer-events:none;font-size:calc(var(--sq)*.75);z-index:99;transform:translate(-50%,-50%);left:'+e.clientX+'px;top:'+e.clientY+'px';
+  document.body.appendChild(ghost);
+  drag={piece,from,ghost};
+  if(from){const el=document.querySelector(`.pc[data-sq="${from}"]`);if(el)el.style.opacity=.3}
+}
+document.addEventListener('mousemove',e=>{if(drag){drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px'}});
+document.addEventListener('mouseup',e=>{
+  if(!drag)return;const {piece,from,ghost}=drag;drag=null;ghost.remove();
+  const t=document.elementFromPoint(e.clientX,e.clientY);
+  const sqEl=t&&t.closest('#board .sq');
+  if(sqEl){const to=sqEl.dataset.sq;
+    const c=from?detectCastle(piece,from,to):null;
+    if(c){hist.push({pos:{...pos},turn:$('turn').value,cr:[...document.querySelectorAll('.cr')].map(x=>x.checked)});
+      delete pos[from];delete pos[c.rf];pos[to]=piece;pos[c.rt]=c.white?'R':'r';
+      const off=v=>document.querySelectorAll('.cr').forEach(x=>{if(x.value===v)x.checked=false});
+      if(c.white){off('K');off('Q')}else{off('k');off('q')}
+      castleMark={sqs:[from,to,c.rf,c.rt],text:(c.white?'White':'Black')+' castled '+(c.short?'kingside (O-O)':'queenside (O-O-O)')};
+      lastMove=null;changed(true,true);}
+    else{pos[to]=piece;if(from&&from!==to)delete pos[from];changed()}}
+  else if(from){delete pos[from];changed()}
+  else render();
+});
+function buildPalette(){
+  const p=$('palette');p.innerHTML='';
+  for(const ch of 'KQRBNPkqrbnp'){const d=document.createElement('div');d.className='sq';
+    d.appendChild(pieceEl(ch));d.onmousedown=e=>{e.preventDefault();palSel=palSel===ch?null:ch;
+      document.querySelectorAll('#palette .sq').forEach(x=>x.classList.remove('act'));if(palSel)d.classList.add('act');
+      startDragGeneric(e,ch,null)};p.appendChild(d)}
+  const x=document.createElement('div');x.className='sq';x.textContent='✕';x.style.color='#e66';x.title='Eraser: click a square to remove';
+  x.onclick=()=>{palSel=palSel==='x'?null:'x';document.querySelectorAll('#palette .sq').forEach(y=>y.classList.remove('act'));if(palSel)x.classList.add('act')};
+  p.appendChild(x);
+}
+
+let sfMoves=[];
+function renderSF(){
+  $('sfwrap').style.display=sfMoves.length?'block':'none';
+  const m=$('sf');m.innerHTML='';
+  sfMoves.forEach((s,i)=>{
+    const ev=s.mate!==null?('#'+s.mate):((s.cp>=0?'+':'')+(s.cp/100).toFixed(2));
+    const d=document.createElement('div');d.className='mv'+(i===0?' top':'');
+    d.innerHTML=`<span>${i+1}.</span><b>${s.san}</b><span class="hint" style="flex:1">eval ${ev} · depth ${s.depth}</span><button class="s">Play</button>`;
+    d.querySelector('button').onclick=()=>playMove(s.uci);
+    m.appendChild(d)});
+}
+function renderMoves(){
+  const m=$('moves');m.innerHTML='';
+  suggestions.forEach((s,i)=>{
+    const d=document.createElement('div');d.className='mv'+(i===0?' top':'');
+    let bar='';
+    if(s.wdl){const w=s.wdl;bar=`<div class="bar" title="win ${(w.win*100).toFixed(1)}% / draw ${(w.draw*100).toFixed(1)}% / loss ${(w.loss*100).toFixed(1)}%">
+      <i style="width:${w.win*100}%;background:#6c6"></i><i style="width:${w.draw*100}%;background:#999"></i><i style="width:${w.loss*100}%;background:#c55"></i></div>
+      <span class="hint">${(w.win*100).toFixed(0)}/${(w.draw*100).toFixed(0)}/${(w.loss*100).toFixed(0)}</span>`}
+    d.innerHTML=`<span>${i+1}.</span><b>${s.san}</b>${bar}<button class="s">Play</button>`;
+    d.querySelector('button').onclick=()=>playMove(s.uci);
+    d.onmouseenter=()=>{};
+    m.appendChild(d)});
+  if(suggestions.length)m.insertAdjacentHTML('beforeend','<div class="hint">Bars: win/draw/loss (%) for the side to move after the move, per Maia-3 value head.</div>');
+}
+
+let playCastle=null;
+function playMove(uci){playCastle=null;
+  hist.push({pos:{...pos},turn:$('turn').value,cr:[...document.querySelectorAll('.cr')].map(x=>x.checked)});
+  const from=uci.slice(0,2),to=uci.slice(2,4),promo=uci[4];
+  const p=pos[from];const white=p===p.toUpperCase();
+  const fr=+from[1]-1,tf=files.indexOf(to[0]),tr=+to[1]-1,ff=files.indexOf(from[0]);
+  const target=pos[to];
+  // en passant
+  if(p.toUpperCase()==='P'&&ff!==tf&&!target)delete pos[to[0]+from[1]];
+  // castling
+  if(p.toUpperCase()==='K'&&Math.abs(ff-tf)===2){
+    const rank=from[1];
+    if(tf>ff){pos['f'+rank]=pos['h'+rank];delete pos['h'+rank]}else{pos['d'+rank]=pos['a'+rank];delete pos['a'+rank]}
+    playCastle={sqs:[from,to,(tf>ff?'h':'a')+rank,(tf>ff?'f':'d')+rank],text:(white?'White':'Black')+' castled '+(tf>ff?'kingside (O-O)':'queenside (O-O-O)')}}
+  delete pos[from];
+  pos[to]=promo?(white?promo.toUpperCase():promo.toLowerCase()):p;
+  // update castling rights
+  const off=c=>{document.querySelectorAll('.cr').forEach(x=>{if(x.value===c)x.checked=false})};
+  if(p==='K'){off('K');off('Q')}if(p==='k'){off('k');off('q')}
+  for(const [sq,c] of [['h1','K'],['a1','Q'],['h8','k'],['a8','q']])if(from===sq||to===sq)off(c);
+  // side to move is intentionally NOT switched automatically
+  castleMark=playCastle;lastMove={from,to};changed(true,true);
+}
+
+async function nextMove(){
+  const btn=$('next');btn.disabled=true;btn.textContent='Thinking…';$('msg').textContent='';
+  try{
+    const r=await fetch('/api/next',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fen:fenFromState(),elo:+$('elo').value,model:$('model').value})});
+    const j=await r.json();
+    if(j.error){$('msg').textContent=j.error}
+    suggestions=j.moves||[];renderMoves();render();
+    if(suggestions.length){
+      const r2=await fetch('/api/stockfish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fen:fenFromState()})});
+      const j2=await r2.json();sfMoves=j2.moves||[];if(j2.error)$('msg').textContent=j2.error;renderSF();}
+  }catch(e){$('msg').textContent='Request failed: '+e}
+  btn.disabled=false;btn.textContent='Next move';
+}
+
+$('next').onclick=nextMove;
+$('start').onclick=()=>{hist=[];loadFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');changed()};
+$('clear').onclick=()=>{pos={};document.querySelectorAll('.cr').forEach(x=>x.checked=false);changed()};
+$('flip').onclick=()=>{flipped=!flipped;render()};
+$('undo').onclick=()=>{const h=hist.pop();if(!h)return;pos=h.pos;$('turn').value=h.turn;document.querySelectorAll('.cr').forEach((x,i)=>x.checked=h.cr[i]);changed()};
+$('setfen').onclick=()=>{try{loadFen($('fen').value);hist=[];changed()}catch(e){$('msg').textContent=e.message}};
+$('turn').onchange=()=>changed();
+document.querySelectorAll('.cr').forEach(x=>x.onchange=()=>changed());
+buildPalette();$('start').click();
+</script></body></html>
